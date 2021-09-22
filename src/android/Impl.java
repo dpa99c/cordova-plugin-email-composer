@@ -80,15 +80,7 @@ class Impl {
             return draft.setPackage(app);
         }
 
-        List<Intent> targets = new ArrayList<Intent>();
-
-        for (String clientId : getEmailClientIds()) {
-            Intent target = (Intent) draft.clone();
-            targets.add(target.setPackage(clientId));
-        }
-
-        return Intent.createChooser(targets.remove(0), header)
-                .putExtra(EXTRA_INITIAL_INTENTS, targets.toArray(new Parcelable[0]));
+        return draft;
     }
 
     /**
