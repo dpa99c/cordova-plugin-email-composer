@@ -1,0 +1,1 @@
+/* Minimal Cordova compatibility header used by the isolated XCTest project. */

@@ -22,6 +22,59 @@
 #import <MessageUI/MFMailComposeViewController.h>
 #import <MobileCoreServices/MobileCoreServices.h>
 
+static NSString* const APPEmailComposerErrorDomain = @"APPEmailComposerErrorDomain";
+static NSString* const APPEmailComposerInvalidPropertiesMessage = @"The email draft contains unsupported fields.";
+static NSString* const APPEmailComposerAttachmentErrorMessage = @"An email attachment could not be prepared.";
+
+/**
+ * Returns an error with a user-safe description that omits message contents and file paths.
+ */
+static NSError* APPEmailComposerError(NSInteger code, NSString* description)
+{
+    return [NSError errorWithDomain:APPEmailComposerErrorDomain
+                               code:code
+                           userInfo:@{NSLocalizedDescriptionKey: description}];
+}
+
+/**
+ * Percent-encodes UTF-8 text while allowing only RFC 3986 unreserved characters.
+ */
+static NSString* APPPercentEncode(NSString* value)
+{
+    NSCharacterSet* allowed = [NSCharacterSet characterSetWithCharactersInString:
+        @"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"];
+    return [value stringByAddingPercentEncodingWithAllowedCharacters:allowed];
+}
+
+/**
+ * Normalises a recipient field and rejects values that could inject mail headers.
+ */
+static NSArray<NSString*>* APPRecipients(id value)
+{
+    if (!value || value == [NSNull null]) {
+        return @[];
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        value = @[value];
+    }
+    if (![value isKindOfClass:[NSArray class]]) {
+        return nil;
+    }
+
+    NSMutableArray<NSString*>* recipients = [NSMutableArray array];
+    NSCharacterSet* newlines = [NSCharacterSet newlineCharacterSet];
+    for (id recipient in (NSArray*)value) {
+        if (![recipient isKindOfClass:[NSString class]] ||
+            [recipient rangeOfCharacterFromSet:newlines].location != NSNotFound) {
+            return nil;
+        }
+        if ([(NSString*)recipient length]) {
+            [recipients addObject:recipient];
+        }
+    }
+    return recipients;
+}
+
 @implementation APPEmailComposerImpl
 
 #pragma mark -
@@ -33,6 +86,206 @@
 - (bool) canSendMail
 {
     return [MFMailComposeViewController canSendMail];
+}
+
+/**
+ * Builds an RFC 6068 mailto URL for a plain-text draft handled by the user's
+ * configured default mail app. Recipients are kept in the URI path, while
+ * optional header fields are encoded as individual query values.
+ *
+ * @param props Message properties supplied by the Cordova bridge.
+ * @param error Receives a safe validation error when a field cannot be encoded.
+ * @return A mailto URL, or nil when the fields are invalid.
+ */
+- (NSURL*) mailtoURLFromProperties:(NSDictionary*)props error:(NSError**)error
+{
+    NSArray<NSString*>* to = APPRecipients(props[@"to"]);
+    NSArray<NSString*>* cc = APPRecipients(props[@"cc"]);
+    NSArray<NSString*>* bcc = APPRecipients(props[@"bcc"]);
+    id rawSubject = props[@"subject"];
+    id rawBody = props[@"body"];
+
+    if (!to || !cc || !bcc ||
+        (rawSubject && ![rawSubject isKindOfClass:[NSString class]]) ||
+        (rawBody && ![rawBody isKindOfClass:[NSString class]])) {
+        if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+        return nil;
+    }
+
+    NSString* subject = rawSubject ?: @"";
+    NSString* body = rawBody ?: @"";
+    NSCharacterSet* newlines = [NSCharacterSet newlineCharacterSet];
+    if ([subject rangeOfCharacterFromSet:newlines].location != NSNotFound) {
+        if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+        return nil;
+    }
+
+    NSMutableArray<NSString*>* queryFields = [NSMutableArray array];
+    NSArray<NSArray<NSString*>*>* recipientGroups = @[cc, bcc];
+    NSArray<NSString*>* fieldNames = @[@"cc", @"bcc"];
+    for (NSUInteger index = 0; index < recipientGroups.count; index++) {
+        NSArray<NSString*>* recipients = recipientGroups[index];
+        if (!recipients.count) continue;
+
+        NSMutableArray<NSString*>* encodedRecipients = [NSMutableArray array];
+        for (NSString* recipient in recipients) {
+            NSString* encodedRecipient = APPPercentEncode(recipient);
+            if (!encodedRecipient) {
+                if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+                return nil;
+            }
+            [encodedRecipients addObject:encodedRecipient];
+        }
+        [queryFields addObject:[NSString stringWithFormat:@"%@=%@",
+                                fieldNames[index],
+                                [encodedRecipients componentsJoinedByString:@","]]];
+    }
+
+    if (subject.length) {
+        NSString* encodedSubject = APPPercentEncode(subject);
+        if (!encodedSubject) {
+            if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+            return nil;
+        }
+        [queryFields addObject:[@"subject=" stringByAppendingString:encodedSubject]];
+    }
+
+    if (body.length) {
+        NSString* normalisedBody = [body stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+        normalisedBody = [normalisedBody stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];
+        normalisedBody = [normalisedBody stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"];
+        NSString* encodedBody = APPPercentEncode(normalisedBody);
+        if (!encodedBody) {
+            if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+            return nil;
+        }
+        [queryFields addObject:[@"body=" stringByAppendingString:encodedBody]];
+    }
+
+    NSMutableArray<NSString*>* encodedTo = [NSMutableArray array];
+    for (NSString* recipient in to) {
+        NSString* encodedRecipient = APPPercentEncode(recipient);
+        if (!encodedRecipient) {
+            if (error) *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+            return nil;
+        }
+        [encodedTo addObject:encodedRecipient];
+    }
+
+    NSString* recipientPath = [[encodedTo componentsJoinedByString:@","] stringByReplacingOccurrencesOfString:@"%40" withString:@"@"];
+    NSMutableString* urlString = [NSMutableString stringWithFormat:@"mailto:%@", recipientPath];
+    if (queryFields.count) {
+        [urlString appendFormat:@"?%@", [queryFields componentsJoinedByString:@"&"]];
+    }
+
+    NSURL* url = [NSURL URLWithString:urlString];
+    if (!url && error) {
+        *error = APPEmailComposerError(1, APPEmailComposerInvalidPropertiesMessage);
+    }
+    return url;
+}
+
+/**
+ * Stages copies of local and plugin-supported attachments in a unique
+ * temporary directory for the document picker to export.
+ *
+ * @param attachments Paths or supported encoded attachment values.
+ * @param directory Receives the temporary directory for later cleanup.
+ * @param error Receives a safe preparation error without an attachment path.
+ * @return Staged file URLs, or nil if any requested attachment fails.
+ */
+- (NSArray<NSURL*>*) stageAttachments:(NSArray*)attachments
+                          inDirectory:(NSURL**)directory
+                                error:(NSError**)error
+{
+    if (![attachments isKindOfClass:[NSArray class]] || !attachments.count) {
+        if (error) *error = APPEmailComposerError(2, APPEmailComposerAttachmentErrorMessage);
+        return nil;
+    }
+
+    NSURL* temporaryDirectory = [NSURL fileURLWithPath:
+        [NSTemporaryDirectory() stringByAppendingPathComponent:
+            [NSString stringWithFormat:@"email-composer-%@", [NSUUID UUID].UUIDString]]
+        isDirectory:YES];
+    NSFileManager* fileManager = [NSFileManager defaultManager];
+    if (![fileManager createDirectoryAtURL:temporaryDirectory
+               withIntermediateDirectories:YES
+                                attributes:nil
+                                     error:error]) {
+        if (error) *error = APPEmailComposerError(2, APPEmailComposerAttachmentErrorMessage);
+        return nil;
+    }
+    if (directory) *directory = temporaryDirectory;
+
+    NSMutableArray<NSURL*>* stagedFiles = [NSMutableArray arrayWithCapacity:attachments.count];
+    NSMutableSet<NSString*>* fileNames = [NSMutableSet set];
+    for (id attachment in attachments) {
+        if (![attachment isKindOfClass:[NSString class]] || ![(NSString*)attachment length]) {
+            if (error) *error = APPEmailComposerError(2, APPEmailComposerAttachmentErrorMessage);
+            [self removeStagedAttachmentsAtURL:temporaryDirectory];
+            return nil;
+        }
+
+        NSString* path = attachment;
+        NSURL* source = nil;
+        if ([path hasPrefix:@"file:///"]) {
+            source = [NSURL URLWithString:path];
+        } else if ([path hasPrefix:@"/"]) {
+            source = [NSURL fileURLWithPath:path];
+        }
+
+        NSString* basename = [self getBasenameFromAttachmentPath:path];
+        NSString* fileName = source.isFileURL ? source.lastPathComponent : [basename lastPathComponent];
+        if (!fileName.length || [fileName isEqualToString:@"."] ||
+            [fileName isEqualToString:@".."] || [fileName isEqualToString:@"/"]) {
+            if (error) *error = APPEmailComposerError(2, APPEmailComposerAttachmentErrorMessage);
+            [self removeStagedAttachmentsAtURL:temporaryDirectory];
+            return nil;
+        }
+
+        NSString* uniqueFileName = fileName;
+        NSUInteger suffix = 2;
+        while ([fileNames containsObject:uniqueFileName.lowercaseString]) {
+            NSString* extension = [fileName pathExtension];
+            NSString* stem = [fileName stringByDeletingPathExtension];
+            NSString* disambiguatedName = [NSString stringWithFormat:@"%@ (%lu)", stem, (unsigned long)suffix++];
+            uniqueFileName = extension.length
+                ? [disambiguatedName stringByAppendingPathExtension:extension]
+                : disambiguatedName;
+        }
+        [fileNames addObject:uniqueFileName.lowercaseString];
+
+        NSURL* destination = [temporaryDirectory URLByAppendingPathComponent:uniqueFileName];
+        BOOL prepared = NO;
+        if (source.isFileURL && [fileManager fileExistsAtPath:source.path]) {
+            NSNumber* isDirectory = nil;
+            [source getResourceValue:&isDirectory forKey:NSURLIsDirectoryKey error:NULL];
+            if (isDirectory && !isDirectory.boolValue) {
+                prepared = [fileManager copyItemAtURL:source toURL:destination error:NULL];
+            }
+        } else {
+            NSData* data = [self getDataForAttachmentPath:path];
+            prepared = data && [data writeToURL:destination options:NSDataWritingAtomic error:NULL];
+        }
+        if (!prepared) {
+            if (error) *error = APPEmailComposerError(2, APPEmailComposerAttachmentErrorMessage);
+            [self removeStagedAttachmentsAtURL:temporaryDirectory];
+            return nil;
+        }
+        [stagedFiles addObject:destination];
+    }
+    return stagedFiles;
+}
+
+/**
+ * Removes temporary copies after export, cancellation, or a failed request.
+ *
+ * @param directory Unique staging directory returned by stageAttachments.
+ */
+- (void) removeStagedAttachmentsAtURL:(NSURL*)directory
+{
+    if (!directory) return;
+    [[NSFileManager defaultManager] removeItemAtURL:directory error:NULL];
 }
 
 /**
@@ -114,61 +367,59 @@
  */
 - (NSURL*) urlFromProperties:(NSDictionary*)props
 {
-    NSString* mailto      = [props objectForKey:@"app"];
-    NSMutableArray* parts = [[NSMutableArray alloc] init];
-    NSString* query       = @"";
-
-    NSString* subject     = [props objectForKey:@"subject"];
-    NSString* body        = [props objectForKey:@"body"];
-    NSArray* to           = [props objectForKey:@"to"];
-    NSArray* cc           = [props objectForKey:@"cc"];
-    NSArray* bcc          = [props objectForKey:@"bcc"];
-    NSArray* attachments  = [props objectForKey:@"attachments"];
-
-    NSCharacterSet* cs    = [NSCharacterSet URLHostAllowedCharacterSet];
-
-    if (![mailto containsString:@"://"]) {
-        mailto = [mailto stringByAppendingString:@"://"];
+    id rawApp = props[@"app"];
+    id rawSubject = props[@"subject"];
+    id rawBody = props[@"body"];
+    if (![rawApp isKindOfClass:[NSString class]] || ![(NSString*)rawApp length] ||
+        (rawSubject && ![rawSubject isKindOfClass:[NSString class]]) ||
+        (rawBody && ![rawBody isKindOfClass:[NSString class]])) {
+        return nil;
     }
 
-    if (to.count > 0) {
-        [parts addObject: [NSString stringWithFormat: @"to=%@",
-                           [to componentsJoinedByString:@","]]];
+    NSArray<NSString*>* recipientGroups[] = {
+        APPRecipients(props[@"to"]),
+        APPRecipients(props[@"cc"]),
+        APPRecipients(props[@"bcc"])
+    };
+    if (!recipientGroups[0] || !recipientGroups[1] || !recipientGroups[2]) return nil;
+
+    NSString* subject = rawSubject ?: @"";
+    NSString* body = rawBody ?: @"";
+    NSArray<NSString*>* fieldNames = @[@"to", @"cc", @"bcc"];
+    NSMutableArray<NSString*>* queryFields = [NSMutableArray array];
+    for (NSUInteger index = 0; index < 3; index++) {
+        if (!recipientGroups[index].count) continue;
+        NSMutableArray<NSString*>* encodedRecipients = [NSMutableArray array];
+        for (NSString* recipient in recipientGroups[index]) {
+            NSString* encoded = APPPercentEncode(recipient);
+            if (!encoded) return nil;
+            [encodedRecipients addObject:encoded];
+        }
+        [queryFields addObject:[NSString stringWithFormat:@"%@=%@",
+                                fieldNames[index],
+                                [encodedRecipients componentsJoinedByString:@","]]];
     }
 
-    if (cc.count > 0) {
-        [parts addObject: [NSString stringWithFormat: @"cc=%@",
-                           [cc componentsJoinedByString:@","]]];
+    if (subject.length) {
+        NSString* encodedSubject = APPPercentEncode(subject);
+        if (!encodedSubject) return nil;
+        [queryFields addObject:[@"subject=" stringByAppendingString:encodedSubject]];
+    }
+    if (body.length) {
+        NSString* normalisedBody = [body stringByReplacingOccurrencesOfString:@"\r\n" withString:@"\n"];
+        normalisedBody = [normalisedBody stringByReplacingOccurrencesOfString:@"\r" withString:@"\n"];
+        normalisedBody = [normalisedBody stringByReplacingOccurrencesOfString:@"\n" withString:@"\r\n"];
+        NSString* encodedBody = APPPercentEncode(normalisedBody);
+        if (!encodedBody) return nil;
+        [queryFields addObject:[@"body=" stringByAppendingString:encodedBody]];
     }
 
-    if (bcc.count > 0) {
-        [parts addObject: [NSString stringWithFormat: @"bcc=%@",
-                           [bcc componentsJoinedByString:@","]]];
-    }
-
-    if (subject.length > 0) {
-        [parts addObject: [NSString stringWithFormat: @"subject=%@",
-                           [subject stringByAddingPercentEncodingWithAllowedCharacters:cs]]];
-    }
-
-    if (body.length > 0) {
-        [parts addObject: [NSString stringWithFormat: @"body=%@",
-                           [body stringByAddingPercentEncodingWithAllowedCharacters:cs]]];
-    }
-
-    if (attachments.count > 0) {
-        NSLog(@"The 'mailto' URI Scheme (RFC 2368) does not support attachments.");
-    }
-
-    query = [parts componentsJoinedByString:@"&"];
-
-    if (query.length > 0) {
-        query = [@"?" stringByAppendingString:query];
-    }
-
-    mailto = [mailto stringByAppendingString:query];
-
-    return [NSURL URLWithString:mailto];
+    NSString* app = rawApp;
+    if (![app containsString:@"://"]) app = [app stringByAppendingString:@"://"];
+    NSString* query = queryFields.count
+        ? [NSString stringWithFormat:@"?%@", [queryFields componentsJoinedByString:@"&"]]
+        : @"";
+    return [NSURL URLWithString:[app stringByAppendingString:query]];
 }
 
 #pragma mark -
@@ -311,7 +562,7 @@
     NSFileManager* fm = [NSFileManager defaultManager];
 
     if (![fm fileExistsAtPath:path]){
-        NSLog(@"File not found: %@", path);
+        NSLog(@"Email attachment was not found.");
     }
 
     return [fm contentsAtPath:path];
@@ -332,9 +583,7 @@
     absPath = [path stringByReplacingOccurrencesOfString:@"file://"
                                               withString:@""];
 
-    if (![fm fileExistsAtPath:absPath]) {
-        NSLog(@"File not found: %@", absPath);
-    }
+    if (![fm fileExistsAtPath:absPath]) NSLog(@"Email attachment was not found.");
 
     NSData* data = [fm contentsAtPath:absPath];
 
@@ -361,9 +610,7 @@
 
     UIImage* img = [UIImage imageNamed:imgName];
 
-    if (img == NULL) {
-        NSLog(@"File not found: %@", path);
-    }
+    if (img == NULL) NSLog(@"Email image attachment was not found.");
 
     NSData* data = UIImagePNGRepresentation(img);
 
@@ -391,9 +638,7 @@
 
     absPath = [bundlePath stringByAppendingString:absPath];
 
-    if (![fm fileExistsAtPath:absPath]) {
-        NSLog(@"File not found: %@", absPath);
-    }
+    if (![fm fileExistsAtPath:absPath]) NSLog(@"Email asset attachment was not found.");
 
     NSData* data = [fm contentsAtPath:absPath];
 
@@ -414,9 +659,7 @@
     NSBundle* mainBundle = [NSBundle mainBundle];
     NSString* absPath    = [mainBundle bundlePath];
 
-    if (![fm fileExistsAtPath:absPath]) {
-        NSLog(@"File not found: %@", absPath);
-    }
+    if (![fm fileExistsAtPath:absPath]) NSLog(@"Email app attachment was not found.");
 
     NSData* data = [fm contentsAtPath:absPath];
 
@@ -493,8 +736,9 @@
         pathWithoutPrefix = [path stringByReplacingOccurrencesOfString:@"base64:"
                                                             withString:@""];
 
-        return [pathWithoutPrefix substringToIndex:
-                [pathWithoutPrefix rangeOfString:@"//"].location];
+        NSRange separator = [pathWithoutPrefix rangeOfString:@"//"];
+        if (separator.location == NSNotFound || separator.location == 0) return @"";
+        return [pathWithoutPrefix substringToIndex:separator.location];
     }
 
     return path;

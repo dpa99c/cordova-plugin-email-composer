@@ -1,0 +1,225 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000001 /* APPEmailComposerTests.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* APPEmailComposerTests.m */; };
+		A10000000000000000000002 /* APPEmailComposer.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* APPEmailComposer.m */; };
+		A10000000000000000000003 /* APPEmailComposerImpl.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* APPEmailComposerImpl.m */; };
+		A10000000000000000000004 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000004 /* main.m */; };
+		A10000000000000000000005 /* APPEmailComposer.h in Headers */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* APPEmailComposer.h */; settings = {ATTRIBUTES = (Public, ); }; };
+		A10000000000000000000006 /* APPEmailComposerImpl.h in Headers */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* APPEmailComposerImpl.h */; settings = {ATTRIBUTES = (Public, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A30000000000000000000001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A40000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A50000000000000000000001;
+			remoteInfo = EmailComposerTestsHost;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		A20000000000000000000001 /* APPEmailComposerTests.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = APPEmailComposerTests.m; sourceTree = "<group>"; };
+		A20000000000000000000002 /* APPEmailComposer.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ../../src/ios/APPEmailComposer.m; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000003 /* APPEmailComposerImpl.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ../../src/ios/APPEmailComposerImpl.m; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000004 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Host/main.m; sourceTree = "<group>"; };
+		A20000000000000000000005 /* APPEmailComposer.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ../../src/ios/APPEmailComposer.h; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000006 /* APPEmailComposerImpl.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = ../../src/ios/APPEmailComposerImpl.h; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000007 /* CDVPlugin.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Support/Cordova/CDVPlugin.h; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000008 /* CDVAvailability.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Support/Cordova/CDVAvailability.h; sourceTree = SOURCE_ROOT; };
+		A20000000000000000000009 /* EmailComposerTestsHost.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EmailComposerTestsHost.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2000000000000000000000A /* EmailComposerTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EmailComposerTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A60000000000000000000001 /* Frameworks for host */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A60000000000000000000002 /* Frameworks for tests */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A70000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				A70000000000000000000002 /* Sources */,
+				A70000000000000000000003 /* Support */,
+				A20000000000000000000004 /* main.m */,
+				A20000000000000000000009 /* EmailComposerTestsHost.app */,
+				A2000000000000000000000A /* EmailComposerTests.xctest */,
+			);
+			sourceTree = "<group>";
+		};
+		A70000000000000000000002 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000001 /* APPEmailComposerTests.m */,
+				A20000000000000000000002 /* APPEmailComposer.m */,
+				A20000000000000000000003 /* APPEmailComposerImpl.m */,
+				A20000000000000000000005 /* APPEmailComposer.h */,
+				A20000000000000000000006 /* APPEmailComposerImpl.h */,
+			);
+			name = Sources;
+			sourceTree = "<group>";
+		};
+		A70000000000000000000003 /* Support */ = {
+			isa = PBXGroup;
+			children = (
+				A20000000000000000000007 /* CDVPlugin.h */,
+				A20000000000000000000008 /* CDVAvailability.h */,
+			);
+			name = Support;
+			path = Support;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A50000000000000000000001 /* EmailComposerTestsHost */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000001 /* Build configuration list for PBXNativeTarget EmailComposerTestsHost */;
+			buildPhases = (
+				A90000000000000000000001 /* Sources */,
+				A60000000000000000000001 /* Frameworks */,
+				AA0000000000000000000001 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = EmailComposerTestsHost;
+			productName = EmailComposerTestsHost;
+			productReference = A20000000000000000000009 /* EmailComposerTestsHost.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A50000000000000000000002 /* EmailComposerTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A80000000000000000000002 /* Build configuration list for PBXNativeTarget EmailComposerTests */;
+			buildPhases = (
+				A90000000000000000000002 /* Sources */,
+				A60000000000000000000002 /* Frameworks */,
+				AA0000000000000000000002 /* Resources */,
+			);
+			buildRules = ();
+			dependencies = (AB0000000000000000000001 /* PBXTargetDependency */,);
+			name = EmailComposerTests;
+			productName = EmailComposerTests;
+			productReference = A2000000000000000000000A /* EmailComposerTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A40000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2700;
+				TargetAttributes = {
+					A50000000000000000000002 = {CreatedOnToolsVersion = 27.0; TestTargetID = A50000000000000000000001; };
+				};
+			};
+			buildConfigurationList = A80000000000000000000003 /* Build configuration list for PBXProject */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = A70000000000000000000001;
+			productRefGroup = A70000000000000000000001;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (A50000000000000000000001, A50000000000000000000002,);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		AA0000000000000000000001 /* Resources for host */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		AA0000000000000000000002 /* Resources for tests */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A90000000000000000000001 /* Sources for host */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000004 /* main.m in Sources */,); runOnlyForDeploymentPostprocessing = 0; };
+		A90000000000000000000002 /* Sources for tests */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (
+			A10000000000000000000001 /* APPEmailComposerTests.m in Sources */,
+			A10000000000000000000002 /* APPEmailComposer.m in Sources */,
+			A10000000000000000000003 /* APPEmailComposerImpl.m in Sources */,
+		); runOnlyForDeploymentPostprocessing = 0; };
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		AB0000000000000000000001 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A50000000000000000000001 /* EmailComposerTestsHost */;
+			targetProxy = A30000000000000000000001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		AC0000000000000000000001 /* Project Debug */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; USE_HEADERMAP = NO; }; name = Debug; };
+		AC0000000000000000000002 /* Project Release */ = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; USE_HEADERMAP = NO; }; name = Release; };
+		AC0000000000000000000003 /* Host Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				OTHER_LDFLAGS = "$(inherited) -framework UIKit";
+				PRODUCT_BUNDLE_IDENTIFIER = org.appplant.emailcomposer.testhost;
+				PRODUCT_NAME = EmailComposerTestsHost;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Debug; };
+		AC0000000000000000000004 /* Host Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				CODE_SIGNING_ALLOWED = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				OTHER_LDFLAGS = "$(inherited) -framework UIKit";
+				PRODUCT_BUNDLE_IDENTIFIER = org.appplant.emailcomposer.testhost;
+				PRODUCT_NAME = EmailComposerTestsHost;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			}; name = Release; };
+		AC0000000000000000000005 /* Tests Debug */ = {isa = XCBuildConfiguration; buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Support", "$(SRCROOT)/../../src/ios",);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				OTHER_LDFLAGS = "$(inherited) -framework UIKit -framework MessageUI -framework MobileCoreServices -framework XCTest";
+				PRODUCT_BUNDLE_IDENTIFIER = org.appplant.emailcomposer.tests;
+				PRODUCT_NAME = EmailComposerTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EmailComposerTestsHost.app/EmailComposerTestsHost";
+				TEST_TARGET_NAME = EmailComposerTestsHost;
+			}; name = Debug; };
+		AC0000000000000000000006 /* Tests Release */ = {isa = XCBuildConfiguration; buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				HEADER_SEARCH_PATHS = ("$(SRCROOT)/Support", "$(SRCROOT)/../../src/ios",);
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				OTHER_LDFLAGS = "$(inherited) -framework UIKit -framework MessageUI -framework MobileCoreServices -framework XCTest";
+				PRODUCT_BUNDLE_IDENTIFIER = org.appplant.emailcomposer.tests;
+				PRODUCT_NAME = EmailComposerTests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/EmailComposerTestsHost.app/EmailComposerTestsHost";
+				TEST_TARGET_NAME = EmailComposerTestsHost;
+			}; name = Release; };
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A80000000000000000000001 /* Build configuration list for host target */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000003, AC0000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000002 /* Build configuration list for test target */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000005, AC0000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A80000000000000000000003 /* Build configuration list for project */ = {isa = XCConfigurationList; buildConfigurations = (AC0000000000000000000001, AC0000000000000000000002,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+/* End XCConfigurationList section */
+	};
+	rootObject = A40000000000000000000001 /* Project object */;
+}
