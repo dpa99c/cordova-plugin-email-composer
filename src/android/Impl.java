@@ -28,7 +28,6 @@ import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
-import android.os.Parcelable;
 import android.text.Html;
 import android.util.Log;
 import android.util.Patterns;
@@ -41,7 +40,6 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 import static android.content.Intent.ACTION_SENDTO;
-import static android.content.Intent.EXTRA_INITIAL_INTENTS;
 import static android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK;
 import static android.content.Intent.FLAG_ACTIVITY_NEW_TASK;
 import static android.content.Intent.FLAG_ACTIVITY_PREVIOUS_IS_TOP;
@@ -74,8 +72,6 @@ class Impl {
     Intent getDraft (JSONObject params) {
         Intent draft  = getFilledEmailIntent(params);
         String app    = params.optString("app", MAILTO_SCHEME);
-        String header = params.optString("chooserHeader", "Open with");
-
         if (!app.equals(MAILTO_SCHEME) && isAppInstalled(app)) {
             return draft.setPackage(app);
         }

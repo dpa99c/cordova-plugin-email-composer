@@ -22,7 +22,7 @@
 <plugin xmlns="http://apache.org/cordova/ns/plugins/1.0"
         xmlns:android="http://schemas.android.com/apk/res/android"
         id="cordova-plugin-email-composer"
-        version="0.9.2">
+        version="0.10.1">
 
     <name>EmailComposer</name>
 
@@ -62,6 +62,8 @@
         <config-file target="*-Info.plist" parent="LSApplicationQueriesSchemes">
             <array>
                 <string>mailto</string>
+                <string>googlegmail</string>
+                <string>ms-outlook</string>
             </array>
         </config-file>
 
@@ -90,9 +92,19 @@
 
     <!-- android -->
     <platform name="android">
-        <preference name="ANDROID_SUPPORT_V4_VERSION" default="27.+"/>
+        <config-file target="AndroidManifest.xml" parent="/manifest/queries">
+            <intent>
+                <action android:name="android.intent.action.SENDTO" />
+                <data android:scheme="mailto" />
+            </intent>
+        </config-file>
 
-        <framework src="com.android.support:support-v4:$ANDROID_SUPPORT_V4_VERSION"/>
+        <config-file target="app/src/main/AndroidManifest.xml" parent="/manifest/queries">
+            <intent>
+                <action android:name="android.intent.action.SENDTO" />
+                <data android:scheme="mailto" />
+            </intent>
+        </config-file>
 
         <config-file target="config.xml" parent="/*">
             <feature name="EmailComposer">
@@ -101,7 +113,23 @@
             </feature>
         </config-file>
 
+        <config-file target="config.xml" parent="/*">
+            <preference name="AndroidXEnabled" value="true" />
+        </config-file>
+
         <config-file target="AndroidManifest.xml" parent="application">
+            <provider
+                android:name="de.appplant.cordova.emailcomposer.Provider"
+                android:authorities="${applicationId}.emailcomposer.provider"
+                android:exported="false"
+                android:grantUriPermissions="true" >
+                <meta-data
+                    android:name="android.support.FILE_PROVIDER_PATHS"
+                    android:resource="@xml/emailcomposer_provider_paths"/>
+            </provider>
+        </config-file>
+
+        <config-file target="app/src/main/AndroidManifest.xml" parent="/manifest/application">
             <provider
                 android:name="de.appplant.cordova.emailcomposer.Provider"
                 android:authorities="${applicationId}.emailcomposer.provider"
@@ -158,5 +186,4 @@
             <runs />
         </js-module>
     </platform>
-
 </plugin>
