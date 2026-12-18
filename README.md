@@ -92,6 +92,8 @@ Use `app: 'apple-mail'` on iOS to explicitly request the in-app Apple Mail compo
 
 For the default iOS mail app, drafts with attachments first open the Files export picker. Save the requested copies, then attach them to the draft in the mail app. The original files stay in the app. Named third-party schemes such as `gmail` and `outlook` remain available for drafts without attachments, HTML, or a preferred From address.
 
+The plugin does not display a mail-app selection prompt. A host app can check `hasAccount()` and offer Apple Mail only when it is available. Selecting Apple Mail should call `open({ app: 'apple-mail', attachments: [...] })`, which attaches the files in the composer. Selecting another email app should call `open({ attachments: [...] })`; iOS then exports copies through Files and opens the configured default mail app, where the user adds those copies to the draft manually.
+
 The iOS callback reports these outcomes:
 
 | Outcome | Callback success | Meaning |

@@ -89,7 +89,11 @@ node --test test/email_composer.test.js
 
 For device verification, select a non-Apple default mail app in iOS Settings
 and open a text-only draft from the Cordova host. Confirm that the selected app
-opens even when Apple Mail is unavailable. Repeat with an attachment: save the
-copy through Files, attach it in the opened draft, and confirm the original
-app file remains. Then exercise the explicit `apple-mail` option with and
-without an Apple Mail account, and cancel the composer and Files picker.
+opens even when Apple Mail is unavailable. Repeat with an attachment in the
+host app's mail-app selection flow. When an Apple Mail account is configured,
+choose `Apple "Mail"` and confirm the in-app composer contains the attachment.
+Choose `Another email app` and verify the host then asks whether to save copies
+to Files; save them, attach them in the opened default-app draft, and confirm
+the original app file remains. Without an Apple Mail account, confirm the first
+prompt offers only `Another email app` and `Cancel`. Also cancel each prompt,
+the composer, and the Files picker.
