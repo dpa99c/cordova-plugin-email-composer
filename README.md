@@ -47,7 +47,7 @@ document.addEventListener('deviceready', function () {
 }, false);
 ```
 
-All properties are optional. After opening the draft the user may have the possibilities to edit the draft from the UI. The callback comes without arguments.
+All properties are optional. The user can edit the draft before sending it. On iOS, the default `mailto:` route opens the mail app selected in Settings. The iOS callback receives a boolean followed by an outcome string and a result object; other platforms keep their existing callback behaviour.
 
 ```javascript
 cordova.plugins.email.open({
@@ -59,7 +59,9 @@ cordova.plugins.email.open({
     subject:    String, // subject of the email
     body:       String, // email body
     isHtml:    Boolean  // indicats if the body is HTML or plain text (primarily iOS)
-}, callback, scope);
+}, function (success, outcome, result) {
+    // On iOS, success means the draft opened, was sent, or was saved.
+}, scope);
 ```
 
 The following example shows how to create and show an email draft pre-filled with different kind of properties:
@@ -80,10 +82,31 @@ Of course its also possible to open a blank draft:
 cordova.plugins.email.open();
 ```
 
-Its possible to specify the email client. If the phone isn´t able to handle the specified scheme it will fallback to the system default:
+It is possible to specify the email client. On Android, the plugin uses the requested package when it is installed and otherwise opens the filled draft. On iOS, the default `mailto:` scheme follows the mail app selected in Settings:
 
 ```javascript
 cordova.plugins.email.open({ app: 'mailto', subject: 'Sent with mailto' });
+```
+
+Use `app: 'apple-mail'` on iOS to explicitly request the in-app Apple Mail composer. This option is available only when `hasAccount()` reports that an Apple Mail account is configured. It can still be used for HTML, a preferred From address, and attachments.
+
+For the default iOS mail app, drafts with attachments first open the Files export picker. Save the requested copies, then attach them to the draft in the mail app. The original files stay in the app. Named third-party schemes such as `gmail` and `outlook` remain available for drafts without attachments, HTML, or a preferred From address.
+
+The iOS callback reports these outcomes:
+
+| Outcome | Callback success | Meaning |
+| --- | --- | --- |
+| `opened` | `true` | iOS opened the requested mail app with the draft. This does not mean the user sent it. |
+| `sent` | `true` | The user sent the message from the explicit Apple Mail composer. |
+| `saved` | `true` | The user saved the message in the explicit Apple Mail composer. |
+| `cancelled` | `false` | The user cancelled the composer or Files export. |
+| `launch_failed_after_export` | `false` | Attachment copies were saved, but iOS could not open the mail draft. |
+| Other failure outcomes | `false` | The options, attachment export, or requested mail client could not be handled. |
+
+```javascript
+cordova.plugins.email.open({ to: 'walks@example.com' }, function (success, outcome, result) {
+    console.log(outcome, result.attachmentsExported);
+});
 ```
 
 On Android the app can be specified by either an alias or its package name. The alias _gmail_ is available by default.
@@ -114,7 +137,7 @@ npx cap sync android
 
 #### HTML and CSS
 
-Only the built-in email app for iOS does support HTML and CSS. Some Android clients support rich formatted text.
+HTML is supported by the explicit `apple-mail` route on iOS. The iOS default mail app and named third-party schemes accept plain-text drafts only. Some Android clients support rich formatted text.
 
 Use `isHtml` with caution! It's disabled by default.
 
@@ -173,7 +196,7 @@ cordova.plugins.email.open({
 
 ### Device Configuration
 
-The email service is only available on devices which have configured an email account. On Android the user has to allow the app first to access account informations.
+`hasAccount()` checks whether Apple Mail can use its in-app composer on iOS. It does not report which app is selected as the system default. The default iOS `mailto:` route can open another configured default mail app without an Apple Mail account. On Android, the user may need to grant access before account information can be queried.
 
 ```javascript
 cordova.plugins.email.hasAccount(callbackFn);

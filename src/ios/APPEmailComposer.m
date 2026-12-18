@@ -20,24 +20,101 @@
 #import "APPEmailComposer.h"
 #import "APPEmailComposerImpl.h"
 
+/**
+ * Validates bridge values before they reach URL construction or MessageUI.
+ */
+static BOOL APPEmailComposerPropertiesAreValid(NSDictionary* properties)
+{
+    NSArray<NSString*>* stringFields = @[@"subject", @"body", @"from"];
+    for (NSString* field in stringFields) {
+        id value = properties[field];
+        if (value && ![value isKindOfClass:[NSString class]]) return NO;
+    }
+
+    NSCharacterSet* newlines = [NSCharacterSet newlineCharacterSet];
+    for (NSString* field in @[@"to", @"cc", @"bcc"]) {
+        id value = properties[field];
+        if (!value) continue;
+        NSArray* recipients = [value isKindOfClass:[NSArray class]] ? value : @[value];
+        for (id recipient in recipients) {
+            if (![recipient isKindOfClass:[NSString class]] ||
+                [recipient rangeOfCharacterFromSet:newlines].location != NSNotFound) return NO;
+        }
+    }
+
+    id attachments = properties[@"attachments"];
+    if (attachments) {
+        if (![attachments isKindOfClass:[NSArray class]]) return NO;
+        for (id attachment in attachments) {
+            if (![attachment isKindOfClass:[NSString class]] || ![(NSString*)attachment length]) return NO;
+        }
+    }
+
+    id app = properties[@"app"];
+    if (app && ![app isKindOfClass:[NSString class]]) return NO;
+    id isHTML = properties[@"isHtml"];
+    if (isHTML && ![isHTML isKindOfClass:[NSNumber class]]) return NO;
+
+    NSString* subject = [properties[@"subject"] isKindOfClass:[NSString class]] ? properties[@"subject"] : @"";
+    NSString* from = [properties[@"from"] isKindOfClass:[NSString class]] ? properties[@"from"] : @"";
+    return [subject rangeOfCharacterFromSet:newlines].location == NSNotFound &&
+        [from rangeOfCharacterFromSet:newlines].location == NSNotFound;
+}
+
 @interface APPEmailComposer ()
 
-// Reference is needed because of the async delegate
-@property (nonatomic, strong) CDVInvokedUrlCommand* command;
-// Implements the core functionality
 @property (nonatomic, strong) APPEmailComposerImpl* impl;
+@property (nonatomic, strong) CDVInvokedUrlCommand* activeCommand;
+@property (nonatomic, strong) NSURL* stagedAttachmentDirectory;
+@property (nonatomic, strong) NSURL* activeMailURL;
+@property (nonatomic, strong) UIViewController* activePresentationController;
+@property (nonatomic, assign) NSUInteger stagedAttachmentCount;
+@property (nonatomic, assign) BOOL attachmentsExported;
+
+/**
+ * Sends one structured result to the command that owns the request.
+ */
+- (void) sendOutcome:(NSString*)outcome
+             success:(BOOL)success
+  attachmentsExported:(BOOL)attachmentsExported
+          forCommand:(CDVInvokedUrlCommand*)command;
+
+/**
+ * Completes the active request once and removes its temporary attachment copies.
+ */
+- (void) finishWithOutcome:(NSString*)outcome success:(BOOL)success;
+
+/**
+ * Opens a prepared plain-text draft and records whether iOS accepted the URL.
+ */
+- (void) openURL:(NSURL*)url attachmentsExported:(BOOL)attachmentsExported;
+
+/** Presents a composer or document picker from Cordova's view controller. */
+- (void) presentViewController:(UIViewController*)controller
+                       animated:(BOOL)animated
+                     completion:(void (^)(void))completion;
+
+/** Dismisses a composer or document picker after its delegate completes. */
+- (void) dismissViewController:(UIViewController*)controller
+                       animated:(BOOL)animated
+                     completion:(void (^)(void))completion;
+
+/** Opens a mailto or named client URL through UIKit. */
+- (void) openExternalURL:(NSURL*)url completion:(void (^)(BOOL))completion;
+
+/** Checks whether this plugin can present another UIKit controller. */
+- (BOOL) canPresentComposer;
 
 @end
 
 @implementation APPEmailComposer
 
-@synthesize command, impl;
-
 #pragma mark -
 #pragma mark Lifecycle
 
 /**
- * Initialize the core impl object which does the main stuff.
+ * Creates the helper used to build mail URLs, load attachments, and configure
+ * the optional in-app Apple Mail composer.
  */
 - (void) pluginInitialize
 {
@@ -48,146 +125,375 @@
 #pragma mark Public
 
 /**
- * Checks if an email account is configured.
+ * Checks whether Apple Mail has an account configured for its in-app composer.
  */
-- (void) account:(CDVInvokedUrlCommand*)cmd
+- (void) account:(CDVInvokedUrlCommand*)command
 {
     [self.commandDelegate runInBackground:^{
-        bool res = [self.impl canSendMail];
-        CDVPluginResult* result;
-
-        result = [CDVPluginResult resultWithStatus:CDVCommandStatus_OK
-                                     messageAsBool:res];
-
-        [self.commandDelegate sendPluginResult:result
-                                    callbackId:cmd.callbackId];
+        BOOL available = [self.impl canSendMail];
+        CDVPluginResult* result = [CDVPluginResult resultWithStatus:CDVCommandStatus_OK
+                                                      messageAsBool:available];
+        [self.commandDelegate sendPluginResult:result callbackId:command.callbackId];
     }];
 }
 
 /**
- * Checks if an email client is available which responds to the scheme.
+ * Checks whether an installed client can handle the requested URL scheme.
  */
-- (void) client:(CDVInvokedUrlCommand*)cmd
+- (void) client:(CDVInvokedUrlCommand*)command
 {
     [self.commandDelegate runInBackground:^{
-        NSString* scheme = [cmd argumentAtIndex:0];
-        bool res         = [self.impl canOpenScheme:scheme];
-        CDVPluginResult* result;
-
-        result = [CDVPluginResult resultWithStatus:CDVCommandStatus_OK
-                                     messageAsBool:res];
-
-        [self.commandDelegate sendPluginResult:result
-                                    callbackId:cmd.callbackId];
+        NSString* scheme = [command argumentAtIndex:0];
+        BOOL available = [self.impl canOpenScheme:scheme];
+        CDVPluginResult* result = [CDVPluginResult resultWithStatus:CDVCommandStatus_OK
+                                                      messageAsBool:available];
+        [self.commandDelegate sendPluginResult:result callbackId:command.callbackId];
     }];
 }
 
 /**
- * Show the email composer view with pre-filled data.
+ * Opens the requested mail draft. The default mailto route is handled by the
+ * iOS default mail client. Drafts with files first export copies through Files.
  */
-- (void) open:(CDVInvokedUrlCommand*)cmd
+- (void) open:(CDVInvokedUrlCommand*)command
 {
-    NSDictionary* props = cmd.arguments[0];
+    id rawProperties = command.arguments.firstObject;
+    if (![rawProperties isKindOfClass:[NSDictionary class]]) {
+        [self sendOutcome:@"invalid_options"
+                  success:NO
+       attachmentsExported:NO
+               forCommand:command];
+        return;
+    }
 
-    self.command = cmd;
+    NSDictionary* properties = rawProperties;
+    if (!APPEmailComposerPropertiesAreValid(properties)) {
+        [self sendOutcome:@"invalid_options"
+                  success:NO
+       attachmentsExported:NO
+               forCommand:command];
+        return;
+    }
 
-    [self.commandDelegate runInBackground:^{
-        NSString* scheme = [props objectForKey:@"app"];
-
-        if ([self canUseAppleMail:scheme]) {
-            [self presentMailComposerFromProperties:props];
-        } else {
-            [self openURLFromProperties:props];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (self.activeCommand) {
+            [self sendOutcome:@"busy"
+                      success:NO
+           attachmentsExported:NO
+                   forCommand:command];
+            return;
         }
-    }];
+
+        self.activeCommand = command;
+        self.attachmentsExported = NO;
+
+        id rawApp = properties[@"app"];
+        NSString* app = [rawApp isKindOfClass:[NSString class]] ? rawApp : @"mailto:";
+        BOOL isAppleMail = [app isEqualToString:@"apple-mail"];
+        BOOL isDefaultMail = !app.length ||
+            [app caseInsensitiveCompare:@"mailto"] == NSOrderedSame ||
+            [app caseInsensitiveCompare:@"mailto:"] == NSOrderedSame ||
+            [app caseInsensitiveCompare:@"mailto://"] == NSOrderedSame;
+        NSArray* attachments = [properties[@"attachments"] isKindOfClass:[NSArray class]]
+            ? properties[@"attachments"] : @[];
+
+        if (isAppleMail) {
+            [self presentAppleMailWithProperties:properties];
+            return;
+        }
+
+        id rawFrom = properties[@"from"];
+        if ([rawFrom isKindOfClass:[NSString class]] && [rawFrom length]) {
+            [self finishWithOutcome:@"unsupported_options" success:NO];
+            return;
+        }
+        id rawIsHtml = properties[@"isHtml"];
+        if ([rawIsHtml respondsToSelector:@selector(boolValue)] && [rawIsHtml boolValue]) {
+            [self finishWithOutcome:@"unsupported_options" success:NO];
+            return;
+        }
+        if (!isDefaultMail && attachments.count) {
+            [self finishWithOutcome:@"unsupported_attachments" success:NO];
+            return;
+        }
+
+        NSURL* url = isDefaultMail
+            ? [self.impl mailtoURLFromProperties:properties error:NULL]
+            : [self.impl urlFromProperties:properties];
+        if (!url) {
+            [self finishWithOutcome:@"invalid_options" success:NO];
+            return;
+        }
+
+        if (isDefaultMail && attachments.count) {
+            self.activeMailURL = url;
+            [self exportAttachments:attachments];
+            return;
+        }
+        [self openURL:url attachmentsExported:NO];
+    });
 }
 
 #pragma mark -
 #pragma mark MFMailComposeViewControllerDelegate
 
 /**
- * Delegate will be called after the mail composer did finish an action
- * to dismiss the view.
+ * Completes an Apple Mail request exactly once with the result selected by the
+ * user in the composer.
  */
 - (void) mailComposeController:(MFMailComposeViewController*)controller
            didFinishWithResult:(MFMailComposeResult)result
                          error:(NSError*)error
 {
-    [controller dismissViewControllerAnimated:YES completion:NULL];
+    (void)error;
+    if (controller != self.activePresentationController || !self.activeCommand) return;
 
-    switch(result) {
-        case MFMailComposeResultSent:
-            [self execCallback:YES];
-        case MFMailComposeResultSaved:
-            [self execCallback:YES];
-        default:
-            [self execCallback:NO];
+    CDVInvokedUrlCommand* command = self.activeCommand;
+    self.activePresentationController = nil;
+    [self dismissViewController:controller animated:YES completion:^{
+        if (self.activeCommand != command) return;
+        switch (result) {
+            case MFMailComposeResultSent:
+                [self finishWithOutcome:@"sent" success:YES];
+                break;
+            case MFMailComposeResultSaved:
+                [self finishWithOutcome:@"saved" success:YES];
+                break;
+            case MFMailComposeResultCancelled:
+                [self finishWithOutcome:@"cancelled" success:NO];
+                break;
+            case MFMailComposeResultFailed:
+            default:
+                [self finishWithOutcome:@"failed" success:NO];
+                break;
+        }
+    }];
+}
+
+#pragma mark -
+#pragma mark UIDocumentPickerDelegate
+
+/**
+ * Verifies that every staged attachment was exported, then opens the default
+ * mail app after the picker has closed.
+ */
+- (void) documentPicker:(UIDocumentPickerViewController*)controller
+ didPickDocumentsAtURLs:(NSArray<NSURL*>*)urls
+{
+    if (controller != self.activePresentationController || !self.activeCommand) return;
+
+    NSUInteger exportedFileCount = 0;
+    for (NSURL* url in urls) {
+        if (![url isKindOfClass:[NSURL class]]) {
+            continue;
+        }
+        BOOL startedAccessing = [url startAccessingSecurityScopedResource];
+        BOOL exists = url.isFileURL && [[NSFileManager defaultManager] fileExistsAtPath:url.path];
+        if (startedAccessing) [url stopAccessingSecurityScopedResource];
+        if (exists) exportedFileCount++;
     }
+
+    CDVInvokedUrlCommand* command = self.activeCommand;
+    self.activePresentationController = nil;
+    BOOL allFilesExported = exportedFileCount == self.stagedAttachmentCount;
+    self.attachmentsExported = exportedFileCount > 0;
+    if (!allFilesExported) {
+        [self dismissViewController:controller animated:YES completion:^{
+            if (self.activeCommand != command) return;
+            [self finishWithOutcome:@"export_failed" success:NO];
+        }];
+        return;
+    }
+
+    NSURL* url = self.activeMailURL;
+    [self dismissViewController:controller animated:YES completion:^{
+        if (self.activeCommand != command) return;
+        if (!url) {
+            [self finishWithOutcome:@"invalid_options" success:NO];
+            return;
+        }
+        [self openURL:url attachmentsExported:YES];
+    }];
+}
+
+/**
+ * Releases the staged files and reports cancellation when the user closes the
+ * Files picker without exporting the attachments.
+ */
+- (void) documentPickerWasCancelled:(UIDocumentPickerViewController*)controller
+{
+    if (controller != self.activePresentationController || !self.activeCommand) return;
+    self.activePresentationController = nil;
+    [self finishWithOutcome:@"cancelled" success:NO];
 }
 
 #pragma mark -
 #pragma mark Private
 
 /**
- * Displays the email draft.
+ * Presents Apple's composer only when its account is configured and the
+ * explicit route is supported by the current iOS version.
  */
-- (void) presentMailComposerFromProperties:(NSDictionary*)props
+- (void) presentAppleMailWithProperties:(NSDictionary*)properties
 {
-    dispatch_async(dispatch_get_main_queue(), ^{
-        MFMailComposeViewController* draft =
-        [self.impl mailComposerFromProperties:props delegateTo:self];
+    if (![self canPresentComposer]) {
+        [self finishWithOutcome:@"busy" success:NO];
+        return;
+    }
 
-        if (!draft) {
-            [self execCallback];
+    if (@available(iOS 14.0, *)) {
+        if (![self.impl canSendMail]) {
+            [self finishWithOutcome:@"apple_mail_unavailable" success:NO];
             return;
         }
 
-        [self.viewController presentViewController:draft
-                                          animated:YES
-                                        completion:NULL];
-    });
+        MFMailComposeViewController* draft =
+            [self.impl mailComposerFromProperties:properties delegateTo:self];
+        if (!draft) {
+            [self finishWithOutcome:@"failed" success:NO];
+            return;
+        }
+        self.activePresentationController = draft;
+        [self presentViewController:draft animated:YES completion:NULL];
+        return;
+    }
 
+    [self finishWithOutcome:@"unsupported_options" success:NO];
 }
 
 /**
- * Instructs the application to open the specified URL.
+ * Copies all attachments to a request-specific directory and presents the
+ * Files export picker. Any staging failure stops the request before a draft
+ * can open.
  */
-- (void) openURLFromProperties:(NSDictionary*)props
+- (void) exportAttachments:(NSArray*)attachments
 {
-    NSURL* url = [self.impl urlFromProperties:props];
+    if (![self canPresentComposer]) {
+        [self finishWithOutcome:@"busy" success:NO];
+        return;
+    }
 
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [[UIApplication sharedApplication] openURL:url
-                                           options:@{}
-                                 completionHandler:^(BOOL success) {
-            [self execCallback: success];
-        }];
-    });
+    NSError* error = nil;
+    NSURL* directory = nil;
+    NSArray<NSURL*>* stagedFiles =
+        [self.impl stageAttachments:attachments inDirectory:&directory error:&error];
+    if (!stagedFiles) {
+        [self finishWithOutcome:@"export_failed" success:NO];
+        return;
+    }
+
+    self.stagedAttachmentDirectory = directory;
+    self.stagedAttachmentCount = stagedFiles.count;
+    if (@available(iOS 14.0, *)) {
+        UIDocumentPickerViewController* picker =
+            [[UIDocumentPickerViewController alloc] initForExportingURLs:stagedFiles asCopy:YES];
+        picker.delegate = self;
+        self.activePresentationController = picker;
+        [self presentViewController:picker animated:YES completion:NULL];
+        return;
+    }
+
+    [self finishWithOutcome:@"unsupported_options" success:NO];
 }
 
 /**
- * If the specified app if the buil-in iMail framework can be used.
+ * Opens a URL on the main queue and distinguishes a successful external hand
+ * off from a failure after the user may already have saved attachment copies.
  */
-- (BOOL) canUseAppleMail:(NSString*) scheme
+- (void) openURL:(NSURL*)url attachmentsExported:(BOOL)attachmentsExported
 {
-    return [scheme hasPrefix:@"mailto"];
+    if (!url) {
+        [self finishWithOutcome:@"invalid_options" success:NO];
+        return;
+    }
+
+    self.attachmentsExported = attachmentsExported;
+    CDVInvokedUrlCommand* command = self.activeCommand;
+    [self openExternalURL:url completion:^(BOOL success) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (self.activeCommand != command) return;
+            if (success) {
+                [self finishWithOutcome:@"opened" success:YES];
+            } else if (attachmentsExported) {
+                [self finishWithOutcome:@"launch_failed_after_export" success:NO];
+            } else {
+                [self finishWithOutcome:@"launch_failed" success:NO];
+            }
+        });
+    }];
+}
+
+/** Presents a UIKit controller from Cordova's current view controller. */
+- (void) presentViewController:(UIViewController*)controller
+                       animated:(BOOL)animated
+                     completion:(void (^)(void))completion
+{
+    [self.viewController presentViewController:controller animated:animated completion:completion];
+}
+
+/** Returns whether the Cordova view controller can present the plugin UI. */
+- (BOOL) canPresentComposer
+{
+    return self.viewController && !self.viewController.presentedViewController;
+}
+
+/** Dismisses a UIKit controller after its delegate has completed. */
+- (void) dismissViewController:(UIViewController*)controller
+                       animated:(BOOL)animated
+                     completion:(void (^)(void))completion
+{
+    [controller dismissViewControllerAnimated:animated completion:completion];
+}
+
+/** Opens a mailto or named client URL through the system URL router. */
+- (void) openExternalURL:(NSURL*)url completion:(void (^)(BOOL))completion
+{
+    [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:completion];
 }
 
 /**
- * Invokes the callback without any parameter.
+ * Sends a result payload to a command that cannot start because another draft
+ * is already being presented, or because its options were malformed.
  */
-- (void) execCallback {
-    [self execCallback:NO];
+- (void) sendOutcome:(NSString*)outcome
+             success:(BOOL)success
+  attachmentsExported:(BOOL)attachmentsExported
+          forCommand:(CDVInvokedUrlCommand*)command
+{
+    NSDictionary* payload = @{
+        @"success": @(success),
+        @"outcome": outcome,
+        @"attachmentsExported": @(attachmentsExported)
+    };
+    NSLog(@"Email composer request completed with outcome '%@'.", outcome);
+    CDVPluginResult* result = [CDVPluginResult resultWithStatus:CDVCommandStatus_OK
+                                           messageAsDictionary:payload];
+    [self.commandDelegate sendPluginResult:result callbackId:command.callbackId];
 }
 
-- (void) execCallback:(BOOL)success
+/**
+ * Clears the active request before invoking Cordova so duplicate picker,
+ * composer, or URL callbacks cannot complete the same JavaScript call twice.
+ */
+- (void) finishWithOutcome:(NSString*)outcome success:(BOOL)success
 {
+    CDVInvokedUrlCommand* command = self.activeCommand;
+    if (!command) return;
 
-    CDVPluginResult *result = [CDVPluginResult
-                               resultWithStatus:CDVCommandStatus_OK messageAsBool:success];
+    BOOL attachmentsExported = self.attachmentsExported;
+    NSURL* directory = self.stagedAttachmentDirectory;
+    self.activeCommand = nil;
+    self.stagedAttachmentDirectory = nil;
+    self.activeMailURL = nil;
+    self.activePresentationController = nil;
+    self.stagedAttachmentCount = 0;
+    self.attachmentsExported = NO;
 
-    [self.commandDelegate sendPluginResult:result
-                                callbackId:self.command.callbackId];
+    [self.impl removeStagedAttachmentsAtURL:directory];
+    [self sendOutcome:outcome
+              success:success
+   attachmentsExported:attachmentsExported
+           forCommand:command];
 }
 
 @end

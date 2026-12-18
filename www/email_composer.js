@@ -20,6 +20,9 @@
 var exec      = require('cordova/exec'),
     ua        = navigator.userAgent.toLowerCase(),
     isAndroid = !window.Windows && ua.indexOf('android') > -1,
+    platformId = (window.cordova && window.cordova.platformId) ||
+                 (typeof cordova != 'undefined' && cordova.platformId),
+    isIOS     = platformId === 'ios',
     mailto    = 'mailto:';
 
 /**
@@ -30,6 +33,10 @@ exports.aliases = {
     outlook: isAndroid ? 'com.microsoft.office.outlook' : 'ms-outlook://compose',
     hub:     isAndroid ? 'com.blackberry.hub' : undefined
 };
+
+if (isIOS) {
+    exports.aliases['apple-mail'] = 'apple-mail';
+}
 
 /**
  * List of possible permissions to request.
@@ -180,8 +187,38 @@ exports.open = function (options, callback, scope) {
     var fn      = this.createCallbackFn(callback, scope),
         options = this.mergeWithDefaults(options || {});
 
-    if (!isAndroid && options.app != mailto && fn) {
+    if (!isAndroid && !isIOS && options.app != mailto && fn) {
         this.registerCallbackForScheme(fn);
+    }
+
+    if (isIOS) {
+        var completed = false;
+        var finish = function (result, context) {
+            if (completed) return;
+            completed = true;
+
+            result = result && typeof result == 'object' ? result : {};
+            var success = result.success === true,
+                outcome = typeof result.outcome == 'string' ? result.outcome : 'failed',
+                attachmentsExported = result.attachmentsExported === true;
+
+            if (fn) {
+                fn.apply(context, [success, outcome, {
+                    success: success,
+                    outcome: outcome,
+                    attachmentsExported: attachmentsExported
+                }]);
+            }
+        };
+        var onSuccess = function (result) {
+            finish(result, this);
+        };
+        var onError = function () {
+            finish({success: false, outcome: 'failed'}, this);
+        };
+
+        exec(onSuccess, onError, 'EmailComposer', 'open', [options]);
+        return;
     }
 
     exec(fn, null, 'EmailComposer', 'open', [options]);
@@ -223,7 +260,14 @@ exports.mergeWithDefaults = function (options) {
     }
 
     if (options.hasOwnProperty('app')) {
-        options.app = this.aliases[options.app];
+        var requestedApp = options.app;
+        if (this.aliases.hasOwnProperty(requestedApp)) {
+            options.app = this.aliases[requestedApp];
+        } else if (isIOS && typeof requestedApp == 'string' && requestedApp.indexOf(':') != -1) {
+            options.app = requestedApp;
+        } else {
+            options.app = defaults.app;
+        }
     }
 
     if (Array.isArray(options.body)) {

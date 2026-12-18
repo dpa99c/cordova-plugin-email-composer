@@ -20,14 +20,30 @@
 #import <Foundation/Foundation.h>
 #import <MessageUI/MFMailComposeViewController.h>
 #import <Cordova/CDVPlugin.h>
+#import <UIKit/UIDocumentPickerViewController.h>
 
-@interface APPEmailComposer : CDVPlugin <MFMailComposeViewControllerDelegate>
+@interface APPEmailComposer : CDVPlugin <MFMailComposeViewControllerDelegate, UIDocumentPickerDelegate>
 
-// Shows the email composer view with pre-filled data
+/**
+ * Opens a draft through the system mail client, a named client, or Apple Mail.
+ *
+ * @param command Cordova command whose first argument contains the draft fields.
+ * @return None. The request completes through the command's callback ID.
+ */
 - (void) open:(CDVInvokedUrlCommand*)command;
-// Checks if an email account is configured
+/**
+ * Checks whether Apple Mail can present its in-app composer.
+ *
+ * @param command Cordova command that receives the availability result.
+ * @return None. The result is sent through the command's callback ID.
+ */
 - (void) account:(CDVInvokedUrlCommand*)command;
-// Checks if the specified email client is installed
+/**
+ * Checks whether the device can open a URL using the supplied scheme.
+ *
+ * @param command Cordova command whose first argument is the URL scheme.
+ * @return None. The result is sent through the command's callback ID.
+ */
 - (void) client:(CDVInvokedUrlCommand*)command;
 
 @end

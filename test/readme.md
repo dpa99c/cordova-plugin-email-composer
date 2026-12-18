@@ -63,3 +63,33 @@ package targeting, and the intent shape and URI grants for one or multiple
 attachments. When the host uses the modern
 `app/src/main/AndroidManifest.xml` layout, also verify that Cordova adds the
 email composer FileProvider there and adds a single `SENDTO`/`mailto` query.
+
+## iOS and JavaScript tests
+
+Run the iOS native tests on an available simulator from the plugin repository:
+
+```sh
+xcodebuild test \
+  -project test/ios/EmailComposerTests.xcodeproj \
+  -scheme EmailComposerTests \
+  -destination 'platform=iOS Simulator,name=iPhone 17' \
+  CODE_SIGNING_ALLOWED=NO
+```
+
+The XCTest target compiles the plugin's iOS source directly. Its small Cordova
+API stubs and overridden URL/presentation hooks let the tests check routing,
+completion outcomes, busy requests, Files export and cleanup without opening
+system UI.
+
+Run the JavaScript bridge tests with Node's built-in test runner:
+
+```sh
+node --test test/email_composer.test.js
+```
+
+For device verification, select a non-Apple default mail app in iOS Settings
+and open a text-only draft from the Cordova host. Confirm that the selected app
+opens even when Apple Mail is unavailable. Repeat with an attachment: save the
+copy through Files, attach it in the opened draft, and confirm the original
+app file remains. Then exercise the explicit `apple-mail` option with and
+without an Apple Mail account, and cancel the composer and Files picker.
